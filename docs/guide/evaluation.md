@@ -7,6 +7,22 @@ top-K?) and **end-to-end QA** (`--qa`: does a reader LLM, fed the retrieved
 memories, actually answer correctly under the benchmark's official judging
 protocol?).
 
+## Headline results
+
+Full LongMemEval-S (500 questions), hybrid retrieval + cross-encoder rerank,
+local stack:
+
+| Metric | Score |
+|---|---|
+| recall_any@5 | **99.6%** |
+| NDCG@10 | **95.3%** |
+| End-to-end QA (local quantized reader) | **82.8%** |
+| Same reader on full history (~126k tokens), no retrieval | 45.8% |
+
+Retrieval is effectively saturated; the QA gap to cloud-reader papers is
+reader capability, not missing sessions. Reproduction commands and the judge
+protocol are below.
+
 ## LongMemEval-S
 
 [LongMemEval](https://arxiv.org/abs/2410.10813) (ICLR 2025) is a
