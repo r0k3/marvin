@@ -1,21 +1,32 @@
 # Case Study: A Midsummer Night's Dream
 
-This page demonstrates Marvin's end-to-end capabilities, illustrating how an agent's ephemeral interactions are mathematically graphed, structurally verified, and automatically consolidated into a rich Obsidian knowledge base.
+This page walks through a full Marvin loop on a literary workload: an agent
+reads chunks of Shakespeare's *A Midsummer Night's Dream*, decides what to
+store, runs the offline sleep pass, and merges a memory worktree back to
+`main`. The same patterns apply to codebases and chat agents.
 
-## The Experiment
+## The experiment
 
-We simulated an extreme conversational flow where an agent is instructed to read massive chunks of Shakespeare's *A Midsummer Night's Dream* and autonomously decide what to remember.
+We simulated a dense session where the agent:
 
-During the session, the agent:
-1. **Processed** thousands of tokens of raw text.
-2. **Autonomously logged** three distinct episodic summaries of the opening act.
-3. **Triggered Computational Sleep** to distill the narrative into permanent facts and processing rules without any human guidance.
+1. Processed large spans of raw play text.
+2. Logged episodic summaries of the opening act on its own.
+3. Stored a user preference and a procedural analysis strategy when asked.
+4. Ran computational sleep afterward to distill permanent facts — no human
+   editing of the vault.
 
-## Step 1: Agentic Worktrees & Episodic Logging
+## Step 1: Worktree and episodic logging
 
-Because analyzing a dense literary text is a complex task, the agent first used Marvin to check out a dedicated Git "Worktree" (branch) named `session-reading`.
+Because the task was exploratory, the agent branched memory first:
 
-As the agent answered the user's question, it logged its thought process into an **Episodic** memory. Simultaneously, Marvin's background worker (powered by Google's `langextract`) intercepted the raw text and successfully identified the characters without any prior training:
+```bash
+marvin worktree start session-reading
+```
+
+While answering questions it logged **episodic** notes. After the session, the
+sleep pass's entity-extraction stage (`langextract` when `[consolidate]` is
+installed, regex fallback otherwise) rewrote notes with Obsidian `[[wikilinks]]`
+that feed the graph retrieval stream:
 
 ```markdown
 # Analyzed Act 1 Marriage Laws
@@ -47,18 +58,20 @@ So, [[Hermia]] is legally expected to marry the man her father chooses, not nece
 - [[Diana]]
 ```
 
-Notice how `langextract` perfectly identified the proper nouns and automatically wrapped them in Obsidian `[[wikilinks]]`. 
-
 ### The K-Lines Philosophy: Implicit vs. Explicit Entities
-You might notice that we didn't automatically create separate Markdown files for each entity (e.g., a file specifically named `Theseus.md`). This is a deliberate choice consistent with the **K-Lines architecture**:
 
-In biological memory, an entity (a K-Line) is not a standalone "file" with a definition; it is defined entirely by the *connections* it makes to other memories. In Marvin, when the agent searches for `Theseus`, the SQLite full-text and vector index instantly retrieves the cluster of Episodic and Semantic notes where `[[Theseus]]` is linked. The entity exists as a structural node within the graph, avoiding the clutter of thousands of empty "placeholder" files in your Obsidian vault. If an agent explicitly wants to define Theseus, it simply calls `marvin_remember_semantic("Theseus", "Duke of Athens")`.
+Marvin does not automatically create a Markdown file for every entity, such as
+`Theseus.md`. In the K-Lines model, an entity is defined by its connections to
+memories rather than by a placeholder file. Searching for `Theseus` retrieves
+the linked episodic and semantic notes through the vault indexes; the entity is
+a structural node in the graph. If an agent needs a definition, it can store
+one explicitly with `marvin_remember_semantic("Theseus", "Duke of Athens")`.
 
-## Step 2: Extracting Rules and Preferences
+## Step 2: Extracting rules and preferences
 
-During the session, the agent also used its tools to fulfill the user's direct commands.
+During the session, the agent also fulfilled direct requests by storing a user
+preference as **semantic** memory:
 
-It successfully stored the user's preference as a **Semantic** memory:
 ```markdown
 # User Preferences
 
@@ -70,12 +83,13 @@ It successfully stored the user's preference as a **Semantic** memory:
 - [[A Midsummer Night's Dream]]
 ```
 
-And it stored the new behavioral command as a **Procedural** memory:
+It stored the requested analysis strategy as **procedural** memory:
+
 ```markdown
 # Play Analysis Strategy
 
 ## Procedure
-1. Identify the [[ruler]] or [[[[authority]] figure]] in the [[scene]].
+1. Identify the [[ruler]] or [[authority figure]] in the [[scene]].
 2. Identify who is petitioning the [[authority]].
 3. Map out the [[power dynamics]] before analyzing [[character emotions]].
 
@@ -88,11 +102,11 @@ And it stored the new behavioral command as a **Procedural** memory:
 - [[authority]]
 ```
 
-## Step 3: Computational Sleep (Consolidation)
+## Step 3: Computational sleep
 
-After the session concluded, we triggered the **Computational Sleep** cycle. Marvin passed the agent's raw, noisy episodic logs to a local LLM to extract permanent architectural facts.
-
-Without human intervention, the Sleep engine read the complex plot summary the agent wrote earlier and distilled it into a permanent, highly concise **Semantic** fact:
+After the session, sleep ran on demand with `marvin consolidate` or
+`marvin_trigger_sleep`. The local LLM read the noisy episodic logs and wrote a
+compact semantic fact — still plain Markdown in the vault:
 
 ```markdown
 # Athenian law in Act 1
@@ -105,11 +119,11 @@ Without human intervention, the Sleep engine read the complex plot summary the a
 - [[Hermia]]
 ```
 
-## Step 4: Git-Backed Worktree Merge
+## Step 4: Git-backed worktree merge
 
-Because the entire session was a success, Marvin automatically performed a `--no-ff` merge of the `session-reading` branch back into the `main` branch. 
-
-If we inspect the raw Git history of the vault, we can see exactly how the agent iterated, graphed its knowledge, and consolidated its thoughts before merging them as permanent memory:
+After the session succeeded, Marvin merged the `session-reading` branch back
+into `main` with `--no-ff`. The vault history records each saved note and the
+merge:
 
 ```bash
 *   31b3c92 Merge worktree session-reading
@@ -129,9 +143,11 @@ If we inspect the raw Git history of the vault, we can see exactly how the agent
 * ed26814 chore: init vault
 ```
 
-## The Result
+## The result
 
-Without any manual effort from the user, the agent read a text, answered questions, learned a preference, acquired a new rule, and built a deeply connected, Git-tracked, Obsidian-native knowledge graph. The next time the agent searches for `Hermia`, the RRF hybrid search engine will instantly surface both the narrative facts and the agent's past literary insights.
+The agent read a text, answered questions, learned a preference, acquired a
+rule, and built Git-tracked, Obsidian-native memory. The next search for
+`Hermia` surfaces narrative facts and prior insights through hybrid RRF.
 
 ### Generated Obsidian Graph
 
