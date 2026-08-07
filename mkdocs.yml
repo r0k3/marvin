@@ -1,5 +1,5 @@
 site_name: Marvin
-site_description: An Obsidian-native, Git-backed active memory cluster for AI agents.
+site_description: Long-term memory for AI agents, kept in plain Markdown.
 site_url: https://r0k3.github.io/marvin/
 
 theme:
@@ -59,12 +59,12 @@ markdown_extensions:
 
 nav:
   - Home: index.md
-  - Architecture: architecture.md
   - Guide:
       - Getting Started: guide/getting-started.md
-      - Agent Skills: guide/skills.md
-      - Case Study: guide/case-study.md
+      - Agent Skill: guide/skills.md
       - Evaluation: guide/evaluation.md
+      - Case Study: guide/case-study.md
+  - Architecture: architecture.md
   - Reference:
+      - CLI: reference/cli.md
       - MCP Tools: reference/mcp-tools.md
-      - CLI (AXI): reference/cli.md
