@@ -1,162 +1,147 @@
 # Getting Started
 
-## Quick Installation
-
 Marvin runs as a **single process** by default — vault, hybrid index, MCP
-server, and CLI in one install, with no broker or background daemon. Install
-the core package straight from GitHub:
+server, and CLI in one install, with no broker or background daemon.
+
+## Install
 
 ```bash
 uv tool install git+https://github.com/r0k3/marvin
 ```
 
-The base install is retrieval-only (zero LLM dependencies). Two optional
-extras unlock more:
+Try it:
 
 ```bash
-# LLM "computational sleep": entity extraction + two-phase consolidation
-uv tool install 'marvin-memory[consolidate] @ git+https://github.com/r0k3/marvin'
-
-# run `marvin consolidate` any time to drain the queue — the vault's
-# `extracted` / `consolidated` flags track exactly what is pending
+marvin remember "DB" --predicate storage --value "PostgreSQL with asyncpg"
+marvin search "postgres"
+marvin            # dashboard: counts, recent notes, suggested next steps
+marvin doctor     # what's installed, what's missing, and the fix command
 ```
 
-At any point, `marvin doctor` reports the install state of every component
-(embedder, GPU, extras, sleep endpoint, skill) with the exact command that
-fixes anything missing.
+The base install is retrieval-only (no LLM client). The distribution name on
+PyPI is `marvin-memory`; the CLI stays `marvin`.
 
-### Claude Code plugin (everything in one install)
+### Optional extras
 
-For Claude Code, the plugin bundles the whole integration — auto-recall
-hooks, the 20-tool MCP server (stdio), the `marvin-memory` skill,
-`/marvin-memory:remember|recall|sleep|status|export` slash commands, and
-a `memory-curator` agent:
+```bash
+# LLM sleep pass: entity extraction + two-phase consolidation
+uv tool install 'marvin-memory[consolidate] @ git+https://github.com/r0k3/marvin'
+
+# GPU embeddings + fp16 reranker (Linux + NVIDIA)
+uv tool install 'marvin-memory[gpu] @ git+https://github.com/r0k3/marvin'
+```
+
+After installing `[consolidate]`:
+
+```bash
+marvin consolidate
+```
+
+Pending work lives in the vault as frontmatter flags (`extracted` /
+`consolidated`), so the pass resumes anywhere. `marvin doctor` reports embedder,
+GPU, extras, sleep endpoint, and skill state with the exact command that fixes
+each gap.
+
+## Claude Code plugin
+
+For Claude Code, the plugin is the whole integration: auto-recall hooks, the
+20-tool MCP server (stdio), the `marvin-memory` skill, slash commands
+(`/marvin-memory:remember|recall|sleep|status|export`), and a `memory-curator`
+agent.
 
 ```
 /plugin marketplace add r0k3/marvin
 /plugin install marvin-memory@marvin
 ```
 
-The plugin's hooks replace `marvin hooks install --host claude` — use
-one or the other, not both. Pin a global vault so every project shares
-memory: `{"env": {"MARVIN_VAULT_PATH": "~/.marvin_vault"}}` in
-`~/.claude/settings.json`. The sections below cover the same pieces
-individually for non-plugin setups.
+Pin a global vault so every project shares memory — in `~/.claude/settings.json`:
 
-### Auto-recall hooks (memory without asking)
+```json
+{
+  "env": {
+    "MARVIN_VAULT_PATH": "~/.marvin_vault"
+  }
+}
+```
 
-By default, memory only works when the agent chooses to call a tool. The
-auto-recall hooks remove that dependency — the host runs a fast `marvin`
-command at session start and on each user prompt, and its stdout is
-injected into the agent's context:
+The plugin's hooks replace `marvin hooks install --host claude`. Use one or the
+other, not both. Details: [plugins/marvin-memory](https://github.com/r0k3/marvin/tree/main/plugins/marvin-memory).
+
+## Auto-recall hooks
+
+By default, memory only works when the agent chooses a tool. Hooks remove that
+dependency: the host runs a fast `marvin` command at session start and on each
+user prompt, and stdout is injected into context.
 
 ```bash
 marvin hooks install --host claude          # project (.claude/settings.json)
-marvin hooks install --host claude --user   # user-level (~/.claude/settings.json)
+marvin hooks install --host claude --user   # user-level
+marvin hooks install --host codex
+marvin hooks install --host grok
 ```
 
-What gets injected (budgeted, ~2000 / ~1000 chars, tunable via
-`MARVIN_HOOK_SESSION_BUDGET_CHARS` / `MARVIN_HOOK_PROMPT_BUDGET_CHARS`):
+What gets injected (budgeted; tunable via `MARVIN_HOOK_SESSION_BUDGET_CHARS` /
+`MARVIN_HOOK_PROMPT_BUDGET_CHARS`):
 
-- **Session start** — your highest-confidence facts (current project's
-  first, via the auto `project/<owner>-<repo>` tag) and recent episodes.
-  Embedder-free, so it costs ~0.4 s.
-- **Each user prompt** — lexical recall (FTS + entity graph; the dense
-  stream is skipped so no model ever loads on this path) against the
-  prompt text, plus a nudge when the prompt matches a **correction cue**
-  ("no, actually…", "we no longer use…") so the agent persists the fix
-  with `marvin remember ... --reason "user correction"`.
+- **Session start** — highest-confidence facts (current project first, via the
+  auto `project/<owner>-<repo>` tag) and recent episodes. Embedder-free, ~0.4 s.
+- **Each user prompt** — lexical recall (FTS + entity graph; dense stream
+  skipped) against the prompt, plus a nudge when the prompt matches a
+  **correction cue** ("no, actually…", "we no longer use…") so the agent
+  persists the fix with `marvin remember ... --reason "user correction: ..."`.
 
-Hooks always exit 0 — a broken vault never breaks a session. Dry-run them
-any time: `marvin hook session-start`, or
-`echo '{"prompt":"..."}' | marvin hook user-prompt`.
+Hooks always exit 0 — a broken vault never breaks a session. Dry-run:
 
-**Host support** (`marvin hooks install --host <h>`):
+```bash
+marvin hook session-start
+echo '{"prompt":"..."}' | marvin hook user-prompt
+```
+
+### Host support
 
 | Host | Support | Mechanism | Note |
 |---|---|---|---|
-| Claude Code | **full — verified end-to-end** | `.claude/settings.json` hooks | plain stdout injected; env propagated to hooks |
+| Claude Code | **full — verified end-to-end** | `.claude/settings.json` hooks | plain stdout injected; env propagated |
 | Codex CLI | full (per docs; untested) | `.codex/hooks.json` | trust project hooks once via `/hooks` |
-| Grok Build | partial | `.grok/hooks/marvin.json` | hooks *run* but grok ≤0.2.118 **discards their output** (verified against the binary) — use the skill + MCP for recall; the installed config uses the `hookSpecificOutput` envelope and goes live if xai ships injection |
+| Grok Build | partial | `.grok/hooks/marvin.json` | hooks *run* but grok ≤0.2.118 **discards their output** — use skill + MCP; installed config uses `hookSpecificOutput` for when injection ships |
 | OpenCode | manual | TypeScript plugin (experimental API) | `marvin hooks show --host opencode` |
 | Amp | manual | TypeScript plugin | `marvin hooks show --host amp` |
 
-End-to-end verification (2026-08-06, real headless sessions, an
-unguessable fact seeded in the vault): **Claude Code** answered from
-hook-injected memory with tool use disabled — including with the vault
-outside the project, reachable only via `MARVIN_VAULT_PATH`. **Grok
-Build** answered via the skill path instead ("I'll check project
-memory" → ran `marvin search`), because its current build executes
-session-start/user-prompt hooks but drops their stdout: `marvin skill
-install --host grok` is the working grok integration today.
+End-to-end check (2026-08-06, real headless sessions, unguessable fact seeded):
+**Claude Code** answered from hook-injected memory with tools disabled —
+including with the vault outside the project via `MARVIN_VAULT_PATH`. **Grok
+Build** answered via the skill path (`marvin skill install --host grok` →
+agent ran `marvin search`) because it drops hook stdout today.
 
-### Starting the Local MCP Gateway
+## MCP server (any client)
 
-If your AI agent supports configuring MCP servers via standard I/O streams:
+Stdio (default for local agents):
 
 ```json
 {
   "mcpServers": {
     "marvin": {
       "command": "marvin",
-      "args": [
-        "serve",
-        "--vault-path",
-        "~/.marvin_vault",
-        "--transport",
-        "stdio"
-      ]
+      "args": ["serve", "--transport", "stdio"]
     }
   }
 }
 ```
 
-Installing also gives you the [AXI command line](../reference/cli.md): run
-`marvin` with no arguments for a live vault dashboard, `marvin search <query>`
-for token-efficient recall, and `marvin --help` for the full command list.
+Add `"--vault-path", "~/.marvin_vault"` to `args` if you do not set
+`MARVIN_VAULT_PATH` in the environment.
 
-## Running the Advanced Cluster (Docker, optional)
+SSE / HTTP (no Docker required) for clients that connect by URL:
 
-The single-process default covers most deployments: the serve process runs
-sleep passes in-process, and `marvin consolidate` works on demand. For an
-**always-on** setup where a dedicated **Brain Worker** processes events
-continuously (NATS-brokered, `MARVIN_BUS=nats`), run the Docker cluster:
+```bash
+marvin serve --transport sse --host 127.0.0.1 --port 8421
+```
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/r0k3/marvin.git
-   cd marvin
-   ```
+Point the client at `http://127.0.0.1:8421/sse`.
 
-2. Start the cluster:
-   ```bash
-   docker compose up -d
-   ```
+### Example client configs (stdio or local SSE)
 
-3. Download the local consolidation model (only required on first boot — any
-   litellm-supported model works; this is the default):
-   ```bash
-   docker exec -it marvin-ollama-1 ollama pull qwen3.6:35b-a3b-q4_K_M
-   ```
-
-4. Install the **Marvin Skill**.
-   Marvin works best when your agent knows *when* to use it. The bundled
-   `marvin-memory` skill teaches exactly that — storage signals per memory
-   type, recall-before-answering, the template feedback loop, and session
-   lifecycle:
-   ```bash
-   marvin skill install          # Claude Code, project-level (.claude/skills/)
-   marvin skill install --user   # user-level (~/.claude/skills/)
-   marvin skill show             # print it, to paste into any other harness
-   ```
-   See the [Agent Skills guide](skills.md) for what it teaches and why.
-
-## Configuring Your Agent (MCP Clients)
-
-Marvin communicates via the Model Context Protocol (MCP). Here is how to configure the most popular agentic harnesses to connect to the Dockerized Marvin cluster (which runs on `http://localhost:8421/sse` by default).
-
-### Goose
-Add the following to your `~/.config/goose/config.yaml`:
+**Goose** (`~/.config/goose/config.yaml`) against a local SSE server:
 
 ```yaml
 extensions:
@@ -164,57 +149,58 @@ extensions:
     enabled: true
     type: sse
     name: marvin
-    uri: http://localhost:8421/sse
+    uri: http://127.0.0.1:8421/sse
 ```
 
-### Claude Desktop
-Add the following to your Claude configuration file (`claude_desktop_config.json`):
+**Cursor** — Settings → Features → MCP Servers → Add: type `sse`, URL
+`http://127.0.0.1:8421/sse`.
 
-```json
-{
-  "mcpServers": {
-    "marvin": {
-      "command": "curl",
-      "args": ["-s", "http://localhost:8421/sse"],
-      "env": {}
-    }
-  }
-}
-```
-*(Note: Claude desktop currently prefers stdio for local processes. If SSE via curl behaves inconsistently in your environment, use the `stdio` command method shown in the Quick Installation above).*
+**Claude Desktop** — prefer stdio (same `command`/`args` block as above). Do not
+pipe SSE through `curl`.
 
-### Cursor
-In Cursor, go to **Settings > Features > MCP Servers** and add a new server:
-1. Click **Add New MCP Server**
-2. **Type:** `sse`
-3. **URL:** `http://localhost:8421/sse`
+The same install gives you the [CLI](../reference/cli.md): bare `marvin` is a
+vault dashboard; `marvin search <query>` is token-efficient recall;
+`marvin --help` lists every command. Full tool list:
+[MCP tools](../reference/mcp-tools.md).
 
-### OpenCode
-For OpenCode CLI agents, provide the server via the configuration block or CLI flags depending on your version:
+## Teach the agent when to remember
 
-```json
-{
-  "mcp_servers": {
-    "marvin": {
-      "transport": "sse",
-      "endpoint": "http://localhost:8421/sse"
-    }
-  }
-}
+```bash
+marvin skill install                         # Claude Code, project-level
+marvin skill install --host grok
+marvin skill install --user                  # user-level skills dir
+marvin skill show                            # print SKILL.md for other harnesses
 ```
 
-### Gemini
-If you are using a Gemini-powered agent loop that supports MCP:
+See [The agent skill](skills.md) for what it teaches, multi-host paths, and
+`marvin skill export` (compile the vault into a portable skill bundle).
 
-```json
-{
-  "mcp": {
-    "endpoints": [
-      {
-        "name": "marvin",
-        "url": "http://localhost:8421/sse"
-      }
-    ]
-  }
-}
+## Safety
+
+- Every write is stripped of invisible Unicode (zero-width characters, bidi
+  controls, tag block) — classic smuggling vectors a human auditor cannot see.
+- Sleep-pass LLM output is scanned for prompt-injection shapes before it may
+  enter the vault. Notes you or your agent write directly are **never**
+  content-filtered (a note *about* injection must remain storable).
+- Risky work can branch memory: `marvin worktree start <name>`, then merge or
+  discard.
+
+Policy detail: [Architecture](../architecture.md).
+
+## Optional: always-on cluster
+
+The single-process default covers most deployments: sleep runs on demand
+(`marvin consolidate`) or in-process from the serve bus
+(`marvin_trigger_sleep`). For a dedicated Brain Worker across processes:
+
+```bash
+uv tool install 'marvin-memory[cluster] @ git+https://github.com/r0k3/marvin'
+git clone https://github.com/r0k3/marvin.git
+cd marvin
+docker compose up -d
+docker exec -it marvin-ollama-1 ollama pull qwen3.6:35b-a3b-q4_K_M
 ```
+
+Set `MARVIN_BUS=nats` so the gateway publishes `memory.created` /
+`memory.sleep` to the worker. This path is optional; nothing in the base
+product requires Docker or NATS.
