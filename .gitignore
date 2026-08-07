@@ -41,3 +41,6 @@ marvin_vault/
 
 # Stray session/tool files
 session
+
+# Git worktrees
+.worktrees/
