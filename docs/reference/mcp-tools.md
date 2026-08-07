@@ -24,11 +24,13 @@ semantic facts, procedures, and reflections in the same call.
 * `tags`, `links` (list[str], optional)
 
 ### `marvin_trigger_sleep`
-Trigger a background sleep pass ("computational sleep") — in-process by
-default, via the Brain Worker in cluster mode: entity extraction over
-unprocessed notes, then phase 1 (entity-scoped semantic facts from
-unconsolidated episodes) and phase 2 (reflective insights across
-accumulated facts). Requires the `consolidate` extra.
+Trigger a background sleep pass ("computational sleep"). Default deployment:
+the serve process handles it on the **in-process** event bus. With the
+`[cluster]` extra and `MARVIN_BUS=nats`, the Brain Worker consumes the event
+instead. Stages: entity extraction over unprocessed notes, then phase 1
+(entity-scoped semantic facts from unconsolidated episodes) and phase 2
+(reflective insights across accumulated facts). Requires the `consolidate`
+extra.
 
 ## Core Storage Tools
 

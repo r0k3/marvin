@@ -1,4 +1,4 @@
-# CLI Reference (AXI)
+# CLI Reference
 
 `marvin` is an [AXI-style](https://axi.md/) command-line interface over the
 memory system — designed so that an **agent** driving it through a shell
@@ -48,21 +48,15 @@ help[4]:
 ```
 
 The dashboard reads only the vault and the existing index — it never loads
-an embedding model and never calls an LLM, so it is cheap enough to run as
-**ambient context**: hook it into your agent's session start so the state of
-memory is on screen before the first action. Pair it with the bundled
-[agent skill](../guide/skills.md) (`marvin skill install`), which teaches the
-agent *when* to act on what the dashboard shows. For Claude Code:
-
-```json
-{
-  "hooks": {
-    "SessionStart": [
-      {"hooks": [{"type": "command", "command": "marvin"}]}
-    ]
-  }
-}
-```
+an embedding model and never calls an LLM, so it is cheap ambient context.
+For automatic memory injection on real agent hosts, prefer
+`marvin hooks install --host <claude|codex|grok>` (or the Claude Code
+plugin), which wires `marvin hook session-start` and
+`marvin hook user-prompt`. Bare `marvin` remains useful as a human-facing
+status command and as a minimal session-start dashboard when you want
+counts without the structured hook payload. Pair either path with the
+bundled [agent skill](../guide/skills.md). Host support and the Grok
+stdout caveat are documented in [Getting started](../guide/getting-started.md).
 
 ## Commands
 
